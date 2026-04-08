@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>StegoVault — Adversarial Steganography</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet"/>
+<style>
+  /* ── Reset & Variables ───────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #080b14;
+    --surface:   #0e1320;
+    --surface2:  #141927;
+    --border:    #1e2a40;
+    --accent:    #00e5ff;
+    --accent2:   #7c3aed;
+    --green:     #00ff88;
+    --red:       #ff3860;
+    --orange:    #ff9500;
+    --text:      #e2e8f0;
+    --muted:     #64748b;
+    --font-mono: 'Space Mono', monospace;
+    --font-ui:   'Syne', sans-serif;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Grid Noise Background ───────────────────────── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  /* ── Header ──────────────────────────────────────── */
+  header {
+    position: relative; z-index: 10;
+    padding: 28px 48px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: linear-gradient(180deg, rgba(0,229,255,.04) 0%, transparent 100%);
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 14px;
+  }
+
+  .logo-icon {
+    width: 42px; height: 42px;
+    background: conic-gradient(from 0deg, var(--accent), var(--accent2), var(--accent));
+    border-radius: 10px;
+    display: grid; place-items: center;
+    font-size: 20px;
+    animation: spin-slow 8s linear infinite;
+  }
+
+  @keyframes spin-slow {
+    to { filter: hue-rotate(360deg); }
+  }
+
+  .logo-text { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-text span { color: var(--accent); }
+
+  .header-badges {
+    display: flex; gap: 10px;
+  }
+
+  .badge {
+    padding: 4px 12px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--muted);
+    letter-spacing: .5px;
+  }
+
+  /* ── Layout ──────────────────────────────────────── */
+  .app {
+    position: relative; z-index: 1;
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    min-height: calc(100vh - 85px);
+  }
+
+  /* ── Sidebar ─────────────────────────────────────── */
+  nav {
+    border-right: 1px solid var(--border);
+    padding: 32px 16px;
+    display: flex; flex-direction: column; gap: 6px;
+    background: rgba(14,19,32,.6);
+    backdrop-filter: blur(10px);
+  }
+
+  .nav-label {
+    font-size: 10px; letter-spacing: 2px;
+    color: var(--muted); font-family: var(--font-mono);
+    padding: 0 12px; margin: 16px 0 8px;
+    text-transform: uppercase;
+  }
+
+  .nav-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 14px; font-weight: 600;
+    color: var(--muted);
+    transition: all .2s;
+    border: 1px solid transparent;
+    user-select: none;
+  }
+
+  .nav-item:hover { color: var(--text); background: var(--surface2); }
+
+  .nav-item.active {
+    color: var(--accent);
+    background: rgba(0,229,255,.07);
+    border-color: rgba(0,229,255,.15);
+  }
+
+  .nav-item .icon { font-size: 17px; width: 22px; text-align: center; }
+
+  /* ── Main Content ────────────────────────────────── */
+  main {
+    padding: 40px 48px;
+    overflow-y: auto;
+  }
+
+  .tab-panel { display: none; animation: fadein .3s ease; }
+  .tab-panel.active { display: block; }
+
+  @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  /* ── Page Header ─────────────────────────────────── */
+  .page-title {
+    font-size: 28px; font-weight: 800;
+    margin-bottom: 6px; letter-spacing: -0.5px;
+  }
+
+  .page-title span { color: var(--accent); }
+
+  .page-desc {
+    color: var(--muted); font-size: 14px;
+    margin-bottom: 36px; line-height: 1.6;
+  }
+
+  /* ── Cards ───────────────────────────────────────── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    margin-bottom: 24px;
+  }
+
+  .card-title {
+    font-size: 13px; font-weight: 600;
+    letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--muted); font-family: var(--font-mono);
+    margin-bottom: 20px;
+    display: flex; align-items: center; gap: 10px;
+  }
+
+  .card-title::after {
+    content: ''; flex: 1;
+    height: 1px; background: var(--border);
+  }
+
+  /* ── Form Elements ───────────────────────────────── */
+  .field { margin-bottom: 18px; }
+
+  label {
+    display: block;
+    font-size: 12px; font-weight: 600;
+    letter-spacing: .8px; text-transform: uppercase;
+    color: var(--muted); font-family: var(--font-mono);
+    margin-bottom: 8px;
+  }
+
+  input[type="text"], input[type="password"], textarea, select {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+
+  input:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(0,229,255,.1);
+  }
+
+  textarea { resize: vertical; min-height: 100px; }
+
+  .pw-wrap { position: relative; }
+  .pw-wrap input { padding-right: 46px; }
+  .pw-toggle {
+    position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+    background: none; border: none; cursor: pointer;
+    color: var(--muted); font-size: 16px; padding: 2px;
+    transition: color .2s;
+  }
+  .pw-toggle:hover { color: var(--accent); }
+
+  /* ── Drop Zone ───────────────────────────────────── */
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: 14px;
+    padding: 36px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all .2s;
+    background: var(--surface2);
+    position: relative;
+  }
+
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(0,229,255,.04);
+  }
+
+  .drop-zone input[type="file"] {
+    position: absolute; inset: 0;
+    opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+
+  .drop-icon { font-size: 36px; margin-bottom: 10px; }
+  .drop-text { font-size: 14px; color: var(--muted); }
+  .drop-text strong { color: var(--accent); }
+
+  .preview-img {
+    max-width: 100%; max-height: 180px;
+    border-radius: 10px; margin-top: 12px;
+    border: 1px solid var(--border);
+  }
+
+  /* ── Buttons ─────────────────────────────────────── */
+  .btn-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 12px 24px;
+    border-radius: 10px;
+    border: none; cursor: pointer;
+    font-family: var(--font-ui); font-size: 14px; font-weight: 700;
+    transition: all .2s; letter-spacing: .3px;
+  }
+
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .btn-primary {
+    background: var(--accent); color: #000;
+    box-shadow: 0 0 20px rgba(0,229,255,.25);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #33eaff;
+    box-shadow: 0 0 30px rgba(0,229,255,.4);
+    transform: translateY(-1px);
+  }
+
+  .btn-purple {
+    background: var(--accent2); color: white;
+    box-shadow: 0 0 20px rgba(124,58,237,.25);
+  }
+  .btn-purple:hover:not(:disabled) { background: #8b5cf6; transform: translateY(-1px); }
+
+  .btn-green {
+    background: var(--green); color: #000;
+    box-shadow: 0 0 20px rgba(0,255,136,.2);
+  }
+  .btn-green:hover:not(:disabled) { transform: translateY(-1px); }
+
+  .btn-ghost {
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
+
+  /* ── Result Box ──────────────────────────────────── */
+  .result-box {
+    background: #020609;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-top: 20px;
+    display: none;
+  }
+
+  .result-box.show { display: block; animation: fadein .3s ease; }
+
+  .result-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 14px;
+  }
+
+  .result-badge {
+    font-size: 11px; font-family: var(--font-mono);
+    padding: 3px 10px; border-radius: 20px; font-weight: 700;
+    letter-spacing: .5px;
+  }
+
+  .badge-success { background: rgba(0,255,136,.15); color: var(--green); border: 1px solid rgba(0,255,136,.3); }
+  .badge-error   { background: rgba(255,56,96,.15);  color: var(--red);   border: 1px solid rgba(255,56,96,.3); }
+  .badge-warn    { background: rgba(255,149,0,.15);  color: var(--orange);border: 1px solid rgba(255,149,0,.3); }
+  .badge-real    { background: rgba(255,56,96,.2);   color: var(--red);   border: 1px solid var(--red); }
+  .badge-decoy   { background: rgba(0,255,136,.2);   color: var(--green); border: 1px solid var(--green); }
+
+  /* Message reveal */
+  .msg-reveal {
+    background: var(--surface2);
+    border-radius: 8px; padding: 16px;
+    font-family: var(--font-mono); font-size: 13px;
+    line-height: 1.7; color: var(--green);
+    white-space: pre-wrap; word-break: break-all;
+    min-height: 60px;
+    filter: blur(8px);
+    transition: filter .3s;
+    user-select: none;
+  }
+
+  .msg-reveal.revealed {
+    filter: blur(0);
+    user-select: text;
+  }
+
+  .reveal-controls {
+    display: flex; align-items: center; gap: 10px; margin-top: 12px;
+  }
+
+  .btn-reveal {
+    background: rgba(0,229,255,.1);
+    border: 1px solid rgba(0,229,255,.2);
+    color: var(--accent);
+    border-radius: 8px; padding: 7px 16px;
+    cursor: pointer; font-size: 13px;
+    transition: all .2s;
+  }
+  .btn-reveal:hover { background: rgba(0,229,255,.18); }
+
+  .btn-copy {
+    background: rgba(124,58,237,.1);
+    border: 1px solid rgba(124,58,237,.2);
+    color: #a78bfa;
+    border-radius: 8px; padding: 7px 16px;
+    cursor: pointer; font-size: 13px;
+    transition: all .2s;
+  }
+  .btn-copy:hover { background: rgba(124,58,237,.2); }
+
+  /* ── Download output image ───────────────────────── */
+  .output-preview { margin-top: 16px; }
+  .output-preview img { max-width: 100%; border-radius: 10px; border: 1px solid var(--border); }
+
+  /* ── Grid layouts ────────────────────────────────── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+  /* ── Spinners ────────────────────────────────────── */
+  .spinner {
+    display: inline-block; width: 18px; height: 18px;
+    border: 2px solid rgba(0,229,255,.3);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    vertical-align: middle;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Analysis results ────────────────────────────── */
+  .analysis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+
+  .analysis-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+  }
+
+  .analysis-title {
+    font-size: 11px; letter-spacing: 1.5px;
+    text-transform: uppercase; color: var(--muted);
+    font-family: var(--font-mono); margin-bottom: 12px;
+  }
+
+  .stat-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+
+  .stat-row:last-child { border-bottom: none; }
+  .stat-label { color: var(--muted); font-family: var(--font-mono); font-size: 12px; }
+  .stat-value { font-weight: 600; font-family: var(--font-mono); }
+
+  .verdict-clean  { color: var(--green); }
+  .verdict-stego  { color: var(--red); }
+  .verdict-uncertain { color: var(--orange); }
+
+  /* ── Shamir shares ───────────────────────────────── */
+  .shares-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 10px; margin-top: 16px;
+  }
+
+  .share-chip {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px;
+    font-family: var(--font-mono); font-size: 11px;
+  }
+
+  .share-chip .share-id { color: var(--accent); font-weight: 700; margin-bottom: 4px; }
+  .share-chip .share-data { color: var(--muted); word-break: break-all; }
+
+  /* ── Params row ──────────────────────────────────── */
+  .params-row { display: flex; gap: 16px; align-items: flex-end; }
+  .params-row .field { flex: 1; margin-bottom: 0; }
+
+  /* ── Progress bar ────────────────────────────────── */
+  .progress-bar {
+    height: 3px; border-radius: 3px;
+    background: var(--border);
+    margin-top: 16px; overflow: hidden;
+    display: none;
+  }
+
+  .progress-bar.show { display: block; }
+
+  .progress-fill {
+    height: 100%; width: 0;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+    border-radius: 3px;
+    animation: progress-anim 1.5s ease infinite;
+  }
+
+  @keyframes progress-anim {
+    0%   { width: 0%; margin-left: 0; }
+    50%  { width: 70%; margin-left: 15%; }
+    100% { width: 0%;  margin-left: 100%; }
+  }
+
+  /* ── Entropy map ─────────────────────────────────── */
+  .entropy-img { width: 100%; border-radius: 12px; margin-top: 16px; border: 1px solid var(--border); }
+
+  /* ── Scrollbar ───────────────────────────────────── */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+  /* ── Responsive ──────────────────────────────────── */
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    nav { display: flex; flex-direction: row; overflow-x: auto; padding: 12px 16px; border-right: none; border-bottom: 1px solid var(--border); }
+    .nav-label { display: none; }
+    main { padding: 24px 20px; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .analysis-grid { grid-template-columns: 1fr; }
+    header { padding: 16px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── Header ────────────────────────────────────────── -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🔐</div>
+    <div>
+      <div class="logo-text">Stego<span>Vault</span></div>
+    </div>
+  </div>
+  <div class="header-badges">
+    <span class="badge">AES-256-GCM</span>
+    <span class="badge">ADAPTIVE LSB</span>
+    <span class="badge">RESEARCH v2.0</span>
+  </div>
+</header>
+
+<!-- ── App Shell ─────────────────────────────────────── -->
+<div class="app">
+
+  <!-- Sidebar Nav -->
+  <nav>
+    <span class="nav-label">Core</span>
+    <div class="nav-item active" onclick="switchTab('standard', this)">
+      <span class="icon">🔒</span> Standard
+    </div>
+    <div class="nav-item" onclick="switchTab('deniable', this)">
+      <span class="icon">🎭</span> Deniable
+    </div>
+    <div class="nav-item" onclick="switchTab('shamir', this)">
+      <span class="icon">🔑</span> Shamir Split
+    </div>
+    <span class="nav-label">Analysis</span>
+    <div class="nav-item" onclick="switchTab('analyze', this)">
+      <span class="icon">🔬</span> Steganalysis
+    </div>
+    <div class="nav-item" onclick="switchTab('entropy', this)">
+      <span class="icon">🗺</span> Entropy Map
+    </div>
+  </nav>
+
+  <!-- ── Main ──────────────────────────────────────── -->
+  <main>
+
+    <!-- ═══════════════════════════════════════════════
+         STANDARD TAB
+    ═══════════════════════════════════════════════ -->
+    <div id="tab-standard" class="tab-panel active">
+      <div class="page-title">Standard <span>Hide & Extract</span></div>
+      <div class="page-desc">AES-256-GCM encryption + adaptive password-seeded LSB embedding with adversarial noise injection.</div>
+
+      <div class="grid-2">
+        <!-- HIDE -->
+        <div class="card">
+          <div class="card-title">🔒 Hide Message</div>
+
+          <div class="field">
+            <label>Cover Image (PNG)</label>
+            <div class="drop-zone" id="hide-drop" ondragover="onDragOver(event,'hide-drop')" ondragleave="onDragLeave('hide-drop')" ondrop="onDrop(event,'hide-img','hide-preview')">
+              <input type="file" accept=".png" onchange="onFileSelect(this,'hide-img','hide-preview')"/>
+              <div class="drop-icon">🖼</div>
+              <div class="drop-text">Drop PNG here or <strong>click to browse</strong></div>
+              <img id="hide-preview" class="preview-img" style="display:none"/>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Secret Message</label>
+            <textarea id="hide-msg" placeholder="Type your secret message here…" oninput="updateCharCount('hide-msg','hide-count')"></textarea>
+            <div style="text-align:right;font-size:11px;color:var(--muted);margin-top:4px;font-family:var(--font-mono)" id="hide-count">0 chars</div>
+          </div>
+
+          <div class="field">
+            <label>Password</label>
+            <div class="pw-wrap">
+              <input type="password" id="hide-pw" placeholder="Strong password…"/>
+              <button class="pw-toggle" onclick="togglePw('hide-pw',this)">👁</button>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary" onclick="doHide()">🔒 Hide Message</button>
+            <button class="btn btn-ghost" onclick="clearHide()">✖ Clear</button>
+          </div>
+
+          <div class="progress-bar" id="hide-progress"><div class="progress-fill"></div></div>
+
+          <div class="result-box" id="hide-result">
+            <div class="result-header">
+              <span class="result-badge badge-success">✓ SUCCESS</span>
+              <button class="btn-copy" onclick="downloadStego('hide-out-img','stego_hidden.png')">⬇ Download</button>
+            </div>
+            <div class="output-preview"><img id="hide-out-img"/></div>
+          </div>
+        </div>
+
+        <!-- EXTRACT -->
+        <div class="card">
+          <div class="card-title">🔓 Extract Message</div>
+
+          <div class="field">
+            <label>Stego Image (PNG)</label>
+            <div class="drop-zone" id="ext-drop" ondragover="onDragOver(event,'ext-drop')" ondragleave="onDragLeave('ext-drop')" ondrop="onDrop(event,'ext-img','ext-preview')">
+              <input type="file" accept=".png" onchange="onFileSelect(this,'ext-img','ext-preview')"/>
+              <div class="drop-icon">🖼</div>
+              <div class="drop-text">Drop stego PNG here or <strong>click to browse</strong></div>
+              <img id="ext-preview" class="preview-img" style="display:none"/>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Password</label>
+            <div class="pw-wrap">
+              <input type="password" id="ext-pw" placeholder="Extraction password…"/>
+              <button class="pw-toggle" onclick="togglePw('ext-pw',this)">👁</button>
+            </div>
+          </div>
+
+          <div id="attempts-warn" style="font-size:12px;color:var(--red);font-family:var(--font-mono);margin-top:4px;display:none"></div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary" onclick="doExtract()">🔓 Extract Message</button>
+            <button class="btn btn-ghost" onclick="clearExtract()">✖ Clear</button>
+          </div>
+
+          <div class="progress-bar" id="ext-progress"><div class="progress-fill"></div></div>
+
+          <div class="result-box" id="ext-result">
+            <div class="result-header">
+              <span class="result-badge badge-success" id="ext-badge">✓ DECRYPTED</span>
+            </div>
+            <!-- Message BLURRED by default — click Reveal -->
+            <div class="msg-reveal" id="ext-msg-text"></div>
+            <div class="reveal-controls">
+              <button class="btn-reveal" onclick="toggleReveal('ext-msg-text',this)">👁 Reveal Message</button>
+              <button class="btn-copy" onclick="copyMsg('ext-msg-text')">📋 Copy</button>
+            </div>
+          </div>
+
+          <div class="result-box" id="ext-error" style="border-color:rgba(255,56,96,.3)">
+            <span class="result-badge badge-error">✗ FAILED</span>
+            <p id="ext-error-msg" style="margin-top:12px;font-size:13px;font-family:var(--font-mono);color:var(--muted)"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════
+         DENIABLE TAB
+    ═══════════════════════════════════════════════ -->
+    <div id="tab-deniable" class="tab-panel">
+      <div class="page-title">Deniable <span>Encryption</span></div>
+      <div class="page-desc">One image contains two separate messages. Password A reveals the innocent decoy. Password B reveals the real secret. Cryptographically impossible to prove a second message exists.</div>
+
+      <div class="grid-2">
+        <!-- HIDE DENIABLE -->
+        <div class="card">
+          <div class="card-title">🎭 Hide (Deniable)</div>
+
+          <div class="field">
+            <label>Cover Image (PNG)</label>
+            <div class="drop-zone" ondragover="onDragOver(event,'den-hide-drop')" ondragleave="onDragLeave('den-hide-drop')" ondrop="onDrop(event,'den-hide-img','den-hide-preview')" id="den-hide-drop">
+              <input type="file" accept=".png" onchange="onFileSelect(this,'den-hide-img','den-hide-preview')"/>
+              <div class="drop-icon">🖼</div>
+              <div class="drop-text">Drop PNG here or <strong>browse</strong></div>
+              <img id="den-hide-preview" class="preview-img" style="display:none"/>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>🟢 Decoy Message (shown with Password A)</label>
+            <textarea id="den-decoy" placeholder="Innocent message…" style="min-height:70px"></textarea>
+          </div>
+
+          <div class="field">
+            <label>🔴 Real Secret (shown with Password B)</label>
+            <textarea id="den-real" placeholder="Actual secret message…" style="min-height:70px;color:var(--red)"></textarea>
+          </div>
+
+          <div class="grid-2" style="gap:12px">
+            <div class="field">
+              <label>Password A (decoy)</label>
+              <div class="pw-wrap">
+                <input type="password" id="den-pw-a" placeholder="Decoy pw…"/>
+                <button class="pw-toggle" onclick="togglePw('den-pw-a',this)">👁</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>Password B (real)</label>
+              <div class="pw-wrap">
+                <input type="password" id="den-pw-b" placeholder="Real pw…" style="border-color:rgba(255,56,96,.3)"/>
+                <button class="pw-toggle" onclick="togglePw('den-pw-b',this)">👁</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-purple" onclick="doDeniableHide()">🎭 Hide (Deniable)</button>
+          </div>
+
+          <div class="progress-bar" id="den-hide-progress"><div class="progress-fill"></div></div>
+
+          <div class="result-box" id="den-hide-result">
+            <div class="result-header">
+              <span class="result-badge badge-success">✓ HIDDEN</span>
+              <button class="btn-copy" onclick="downloadStego('den-out-img','stego_deniable.png')">⬇ Download</button>
+            </div>
+            <div class="output-preview"><img id="den-out-img"/></div>
+          </div>
+        </div>
+
+        <!-- EXTRACT DENIABLE -->
+        <div class="card">
+          <div class="card-title">🔓 Extract (Deniable)</div>
+
+          <div class="field">
+            <label>Deniable Stego Image</label>
+            <div class="drop-zone" ondragover="onDragOver(event,'den-ext-drop')" ondragleave="onDragLeave('den-ext-drop')" ondrop="onDrop(event,'den-ext-img','den-ext-preview')" id="den-ext-drop">
+              <input type="file" accept=".png" onchange="onFileSelect(this,'den-ext-img','den-ext-preview')"/>
+              <div class="drop-icon">🖼</div>
+              <div class="drop-text">Drop deniable PNG here or <strong>browse</strong></div>
+              <img id="den-ext-preview" class="preview-img" style="display:none"/>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Password (A or B)</label>
+            <div class="pw-wrap">
+              <input type="password" id="den-ext-pw" placeholder="Enter either password…"/>
+              <button class="pw-toggle" onclick="togglePw('den-ext-pw',this)">👁</button>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-purple" onclick="doDeniableExtract()">🔓 Extract</button>
+          </div>
+
+          <div class="progress-bar" id="den-ext-progress"><div class="progress-fill"></div></div>
+
+          <div class="result-box" id="den-ext-result">
+            <div class="result-header">
+              <span class="result-badge" id="den-role-badge">ROLE</span>
+            </div>
+            <div class="msg-reveal" id="den-ext-msg"></div>
+            <div class="reveal-controls">
+              <button class="btn-reveal" onclick="toggleReveal('den-ext-msg',this)">👁 Reveal</button>
+              <button class="btn-copy" onclick="copyMsg('den-ext-msg')">📋 Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════
+         SHAMIR TAB
+    ═══════════════════════════════════════════════ -->
+    <div id="tab-shamir" class="tab-panel">
+      <div class="page-title">Shamir <span>Secret Sharing</span></div>
+      <div class="page-desc">The encryption key is split into N shares using GF(256) arithmetic. Any K shares can reconstruct the original key. No single image or party reveals anything.</div>
+
+      <div class="grid-2">
+        <!-- SPLIT -->
+        <div class="card">
+          <div class="card-title">🔑 Split & Hide</div>
+
+          <div class="field">
+            <label>Cover Image (PNG)</label>
+            <div class="drop-zone" ondragover="onDragOver(event,'sha-drop')" ondragleave="onDragLeave('sha-drop')" ondrop="onDrop(event,'sha-img','sha-preview')" id="sha-drop">
+              <input type="file" accept=".png" onchange="onFileSelect(this,'sha-img','sha-preview')"/>
+              <div class="drop-icon">🖼</div>
+              <div class="drop-text">Drop PNG or <strong>browse</strong></div>
+              <img id="sha-preview" class="preview-img" style="display:none"/>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Secret Message</label>
+            <textarea id="sha-msg" placeholder="Message to split…"></textarea>
+          </div>
+
+          <div class="field">
+            <label>Master Password</label>
+            <div class="pw-wrap">
+              <input type="password" id="sha-pw" placeholder="Password…"/>
+              <button class="pw-toggle" onclick="togglePw('sha-pw',this)">👁</button>
+            </div>
+          </div>
+
+          <div class="params-row">
+            <div class="field">
+              <label>Total Shares (N)</label>
+              <input type="number" id="sha-n" value="5" min="2" max="10" style="text-align:center"/>
+            </div>
+            <div class="field">
+              <label>Required (K)</label>
+              <input type="number" id="sha-k" value="3" min="2" max="10" style="text-align:center"/>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-green" onclick="doShamirSplit()">🔑 Split & Hide</button>
+          </div>
+
+          <div class="progress-bar" id="sha-progress"><div class="progress-fill"></div></div>
+
+          <div class="result-box" id="sha-result">
+            <div class="result-header">
+              <span class="result-badge badge-success">✓ SPLIT COMPLETE</span>
+              <button class="btn-copy" onclick="downloadStego('sha-out-img','stego_shamir.png')">⬇ Download</button>
+            </div>
+            <div class="output-preview"><img id="sha-out-img"/></div>
+            <div id="sha-shares-display" class="shares-grid"></div>
+          </div>
+        </div>
+
+        <!-- RECONSTRUCT -->
+        <div class="card">
+          <div class="card-title">📂 Reconstruct</div>
+
+          <div class="field">
+            <label>Shamir Stego Image</label>
+            <div class="drop-zone" ondragover="onDragOver(event,'shar-drop')" ondragleave="onDragLeave('shar-drop')" ondrop="onDrop(event,'shar-img','shar-preview')" id="shar-drop">
+              <input type="file" accept=".png" onchange="onFileSelect(this,'shar-img','shar-preview')"/>
+              <div class="drop-icon">🖼</div>
+              <div class="drop-text">Drop Shamir stego PNG or <strong>browse</strong></div>
+              <img id="shar-preview" class="preview-img" style="display:none"/>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Master Password</label>
+            <div class="pw-wrap">
+              <input type="password" id="shar-pw" placeholder="Same password used during split…"/>
+              <button class="pw-toggle" onclick="togglePw('shar-pw',this)">👁</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Paste Shares JSON (from split result)</label>
+            <textarea id="shar-shares-json" placeholder='[{"x":1,"data":"ab12…"},…]' style="min-height:80px;font-size:11px"></textarea>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-green" onclick="doShamirReconstruct()">📂 Reconstruct</button>
+          </div>
+
+          <div class="progress-bar" id="shar-progress"><div class="progress-fill"></div></div>
+
+          <div class="result-box" id="shar-result">
+            <div class="result-header">
+              <span class="result-badge badge-success">✓ RECONSTRUCTED</span>
+            </div>
+            <div class="msg-reveal" id="shar-msg"></div>
+            <div class="reveal-controls">
+              <button class="btn-reveal" onclick="toggleReveal('shar-msg',this)">👁 Reveal</button>
+              <button class="btn-copy" onclick="copyMsg('shar-msg')">📋 Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════
+         STEGANALYSIS TAB
+    ═══════════════════════════════════════════════ -->
+    <div id="tab-analyze" class="tab-panel">
+      <div class="page-title">Steg<span>analysis</span></div>
+      <div class="page-desc">Run RS-Analysis (statistical) and ML classifier (SRM features + GradientBoosting) to detect hidden data.</div>
+
+      <div class="card">
+        <div class="card-title">🔬 Image Under Test</div>
+        <div class="field">
+          <label>PNG Image</label>
+          <div class="drop-zone" ondragover="onDragOver(event,'ana-drop')" ondragleave="onDragLeave('ana-drop')" ondrop="onDrop(event,'ana-img','ana-preview')" id="ana-drop">
+            <input type="file" accept=".png" onchange="onFileSelect(this,'ana-img','ana-preview')"/>
+            <div class="drop-icon">🔬</div>
+            <div class="drop-text">Drop image to analyse or <strong>browse</strong></div>
+            <img id="ana-preview" class="preview-img" style="display:none"/>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="doAnalyze()">🔬 Run Full Analysis</button>
+        </div>
+        <div class="progress-bar" id="ana-progress"><div class="progress-fill"></div></div>
+      </div>
+
+      <div id="ana-results" style="display:none">
+        <div class="analysis-grid">
+          <div class="analysis-card">
+            <div class="analysis-title">📊 RS-Analysis (Statistical)</div>
+            <div class="stat-row">
+              <span class="stat-label">Verdict</span>
+              <span class="stat-value" id="rs-verdict">—</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">RS Score</span>
+              <span class="stat-value" id="rs-score">—</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">Est. Embed Rate</span>
+              <span class="stat-value" id="rs-rate">—</span>
+            </div>
+            <div style="margin-top:12px;font-size:12px;color:var(--muted);font-family:var(--font-mono);line-height:1.6" id="rs-detail"></div>
+          </div>
+
+          <div class="analysis-card">
+            <div class="analysis-title">🧠 ML Classifier (SRM Features)</div>
+            <div class="stat-row">
+              <span class="stat-label">Verdict</span>
+              <span class="stat-value" id="ml-verdict">—</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">Confidence</span>
+              <span class="stat-value" id="ml-conf">—</span>
+            </div>
+            <div style="margin-top:12px;font-size:12px;color:var(--muted);font-family:var(--font-mono);line-height:1.6" id="ml-detail"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════
+         ENTROPY MAP TAB
+    ═══════════════════════════════════════════════ -->
+    <div id="tab-entropy" class="tab-panel">
+      <div class="page-title">Entropy <span>Map</span></div>
+      <div class="page-desc">Visualise which regions of an image have high texture entropy — these are where the tool embeds data. Bright = high entropy = safe to embed.</div>
+
+      <div class="card">
+        <div class="card-title">🗺 Entropy Visualisation</div>
+        <div class="field">
+          <label>PNG Image</label>
+          <div class="drop-zone" ondragover="onDragOver(event,'ent-drop')" ondragleave="onDragLeave('ent-drop')" ondrop="onDrop(event,'ent-img','ent-preview')" id="ent-drop">
+            <input type="file" accept=".png" onchange="onFileSelect(this,'ent-img','ent-preview')"/>
+            <div class="drop-icon">🗺</div>
+            <div class="drop-text">Drop PNG or <strong>browse</strong></div>
+            <img id="ent-preview" class="preview-img" style="display:none"/>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-green" onclick="doEntropy()">🗺 Generate Entropy Map</button>
+        </div>
+        <div class="progress-bar" id="ent-progress"><div class="progress-fill"></div></div>
+        <img id="ent-result-img" class="entropy-img" style="display:none"/>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+  // ── State ─────────────────────────────────────────────
+  const imgData = {};   // store base64 per key
+  let shamirSharesCache = null;
+
+  // ── Tab switching ──────────────────────────────────────
+  function switchTab(name, el) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    el.classList.add('active');
+  }
+
+  // ── Drag & Drop ────────────────────────────────────────
+  function onDragOver(e, id) { e.preventDefault(); document.getElementById(id).classList.add('dragover'); }
+  function onDragLeave(id) { document.getElementById(id).classList.remove('dragover'); }
+  function onDrop(e, key, previewId) {
+    e.preventDefault();
+    onDragLeave(e.currentTarget.id);
+    const file = e.dataTransfer.files[0];
+    if (file) readImageFile(file, key, previewId);
+  }
+  function onFileSelect(input, key, previewId) {
+    if (input.files[0]) readImageFile(input.files[0], key, previewId);
+  }
+  function readImageFile(file, key, previewId) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      imgData[key] = e.target.result;
+      const prev = document.getElementById(previewId);
+      if (prev) { prev.src = e.target.result; prev.style.display = 'block'; }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ── Helpers ────────────────────────────────────────────
+  function updateCharCount(textareaId, countId) {
+    const len = document.getElementById(textareaId).value.length;
+    document.getElementById(countId).textContent = len + ' chars';
+  }
+
+  function togglePw(id, btn) {
+    const inp = document.getElementById(id);
+    if (inp.type === 'password') { inp.type = 'text'; btn.textContent = '🙈'; }
+    else { inp.type = 'password'; btn.textContent = '👁'; }
+  }
+
+  function toggleReveal(id, btn) {
+    const el = document.getElementById(id);
+    el.classList.toggle('revealed');
+    btn.textContent = el.classList.contains('revealed') ? '🙈 Hide' : '👁 Reveal Message';
+  }
+
+  function copyMsg(id) {
+    const text = document.getElementById(id).textContent;
+    navigator.clipboard.writeText(text).then(() => alert('Copied to clipboard!'));
+  }
+
+  function downloadStego(imgId, filename) {
+    const src = document.getElementById(imgId).src;
+    const a = document.createElement('a');
+    a.href = src; a.download = filename; a.click();
+  }
+
+  function showProgress(id, show) {
+    document.getElementById(id).classList.toggle('show', show);
+  }
+
+  function showResult(id, show) {
+    const el = document.getElementById(id);
+    if (show) el.classList.add('show');
+    else el.classList.remove('show');
+  }
+
+  async function apiFetch(url, body) {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    return r.json();
+  }
+
+  // ── Standard Hide ──────────────────────────────────────
+  async function doHide() {
+    const image = imgData['hide-img'];
+    const message = document.getElementById('hide-msg').value.trim();
+    const password = document.getElementById('hide-pw').value;
+    if (!image) return alert('Please select a cover image.');
+    if (!message) return alert('Please enter a secret message.');
+    if (!password) return alert('Please enter a password.');
+
+    showProgress('hide-progress', true);
+    showResult('hide-result', false);
+
+    const r = await apiFetch('/api/hide', { image, message, password });
+    showProgress('hide-progress', false);
+
+    if (r.success) {
+      document.getElementById('hide-out-img').src = r.image;
+      showResult('hide-result', true);
+      // Clear message and password after hiding
+      document.getElementById('hide-msg').value = '';
+      document.getElementById('hide-pw').value = '';
+      document.getElementById('hide-count').textContent = '0 chars';
+    } else {
+      alert('Error: ' + r.error);
+    }
+  }
+
+  function clearHide() {
+    imgData['hide-img'] = null;
+    document.getElementById('hide-preview').style.display = 'none';
+    document.getElementById('hide-msg').value = '';
+    document.getElementById('hide-pw').value = '';
+    document.getElementById('hide-count').textContent = '0 chars';
+    showResult('hide-result', false);
+  }
+
+  // ── Standard Extract ───────────────────────────────────
+  async function doExtract() {
+    const image = imgData['ext-img'];
+    const password = document.getElementById('ext-pw').value;
+    if (!image) return alert('Please select a stego image.');
+    if (!password) return alert('Please enter the password.');
+
+    showProgress('ext-progress', true);
+    showResult('ext-result', false);
+    showResult('ext-error', false);
+
+    const r = await apiFetch('/api/extract', { image, password });
+    showProgress('ext-progress', false);
+
+    // Always clear password after attempt
+    document.getElementById('ext-pw').value = '';
+
+    if (r.success) {
+      const msgEl = document.getElementById('ext-msg-text');
+      msgEl.textContent = r.message;
+      msgEl.classList.remove('revealed');   // ✅ always start blurred
+      showResult('ext-result', true);
+      document.getElementById('attempts-warn').style.display = 'none';
+    } else {
+      document.getElementById('ext-error-msg').textContent = r.error;
+      showResult('ext-error', true);
+      if (r.remaining !== undefined) {
+        const w = document.getElementById('attempts-warn');
+        w.textContent = `⚠ ${r.remaining} attempt(s) remaining before lockout.`;
+        w.style.display = 'block';
+      }
+    }
+  }
+
+  function clearExtract() {
+    imgData['ext-img'] = null;
+    document.getElementById('ext-preview').style.display = 'none';
+    document.getElementById('ext-pw').value = '';
+    showResult('ext-result', false);
+    showResult('ext-error', false);
+    document.getElementById('attempts-warn').style.display = 'none';
+  }
+
+  // ── Deniable Hide ──────────────────────────────────────
+  async function doDeniableHide() {
+    const image = imgData['den-hide-img'];
+    const decoy_msg = document.getElementById('den-decoy').value.trim();
+    const real_msg  = document.getElementById('den-real').value.trim();
+    const pw_a = document.getElementById('den-pw-a').value;
+    const pw_b = document.getElementById('den-pw-b').value;
+    if (!image || !decoy_msg || !real_msg || !pw_a || !pw_b) return alert('All fields required.');
+    if (pw_a === pw_b) return alert('Passwords A and B must be different.');
+
+    showProgress('den-hide-progress', true);
+    showResult('den-hide-result', false);
+
+    const r = await apiFetch('/api/deniable/hide', { image, decoy_msg, real_msg, pw_a, pw_b });
+    showProgress('den-hide-progress', false);
+
+    if (r.success) {
+      document.getElementById('den-out-img').src = r.image;
+      showResult('den-hide-result', true);
+      // Clear all fields after hiding
+      ['den-decoy','den-real'].forEach(id => document.getElementById(id).value = '');
+      ['den-pw-a','den-pw-b'].forEach(id => document.getElementById(id).value = '');
+    } else {
+      alert('Error: ' + r.error);
+    }
+  }
+
+  // ── Deniable Extract ───────────────────────────────────
+  async function doDeniableExtract() {
+    const image = imgData['den-ext-img'];
+    const password = document.getElementById('den-ext-pw').value;
+    if (!image || !password) return alert('Image and password required.');
+
+    showProgress('den-ext-progress', true);
+    showResult('den-ext-result', false);
+
+    const r = await apiFetch('/api/deniable/extract', { image, password });
+    showProgress('den-ext-progress', false);
+    document.getElementById('den-ext-pw').value = '';
+
+    if (r.success) {
+      const msgEl = document.getElementById('den-ext-msg');
+      msgEl.textContent = r.message;
+      msgEl.classList.remove('revealed');   // ✅ blurred by default
+
+      const badge = document.getElementById('den-role-badge');
+      if (r.role === 'real') {
+        badge.className = 'result-badge badge-real';
+        badge.textContent = '🔴 REAL SECRET MESSAGE';
+      } else {
+        badge.className = 'result-badge badge-decoy';
+        badge.textContent = '🟢 DECOY MESSAGE';
+      }
+      showResult('den-ext-result', true);
+    } else {
+      alert('Error: ' + r.error);
+    }
+  }
+
+  // ── Shamir Split ───────────────────────────────────────
+  async function doShamirSplit() {
+    const image = imgData['sha-img'];
+    const message  = document.getElementById('sha-msg').value.trim();
+    const password = document.getElementById('sha-pw').value;
+    const n = parseInt(document.getElementById('sha-n').value);
+    const k = parseInt(document.getElementById('sha-k').value);
+    if (!image || !message || !password) return alert('All fields required.');
+    if (k > n) return alert('K cannot exceed N.');
+
+    showProgress('sha-progress', true);
+    showResult('sha-result', false);
+
+    const r = await apiFetch('/api/shamir/split', { image, message, password, n, k });
+    showProgress('sha-progress', false);
+
+    if (r.success) {
+      document.getElementById('sha-out-img').src = r.image;
+      shamirSharesCache = r.shares;
+
+      // Render share chips
+      const grid = document.getElementById('sha-shares-display');
+      grid.innerHTML = r.shares.map(s => `
+        <div class="share-chip">
+          <div class="share-id">Share ${s.x}</div>
+          <div class="share-data">${s.data.substring(0,20)}…</div>
+        </div>`).join('');
+
+      // Auto-populate reconstruct JSON field
+      document.getElementById('shar-shares-json').value = JSON.stringify(r.shares);
+
+      showResult('sha-result', true);
+      document.getElementById('sha-msg').value = '';
+      document.getElementById('sha-pw').value = '';
+    } else {
+      alert('Error: ' + r.error);
+    }
+  }
+
+  // ── Shamir Reconstruct ─────────────────────────────────
+  async function doShamirReconstruct() {
+    const image = imgData['shar-img'];
+    const password = document.getElementById('shar-pw').value;
+    let shares;
+    try {
+      shares = JSON.parse(document.getElementById('shar-shares-json').value);
+    } catch { return alert('Invalid shares JSON format.'); }
+    if (!image || !password) return alert('Image and password required.');
+
+    showProgress('shar-progress', true);
+    showResult('shar-result', false);
+
+    const r = await apiFetch('/api/shamir/reconstruct', { image, password, shares });
+    showProgress('shar-progress', false);
+    document.getElementById('shar-pw').value = '';
+
+    if (r.success) {
+      const msgEl = document.getElementById('shar-msg');
+      msgEl.textContent = r.message;
+      msgEl.classList.remove('revealed');   // ✅ blurred by default
+      showResult('shar-result', true);
+    } else {
+      alert('Error: ' + r.error);
+    }
+  }
+
+  // ── Steganalysis ───────────────────────────────────────
+  async function doAnalyze() {
+    const image = imgData['ana-img'];
+    if (!image) return alert('Please select an image.');
+
+    showProgress('ana-progress', true);
+    document.getElementById('ana-results').style.display = 'none';
+
+    const r = await apiFetch('/api/analyze', { image });
+    showProgress('ana-progress', false);
+
+    if (r.success) {
+      const rs = r.rs, ml = r.ml;
+
+      const rsV = document.getElementById('rs-verdict');
+      rsV.textContent = rs.flagged ? '⚠ STEGO LIKELY' : '✓ CLEAN';
+      rsV.className = 'stat-value ' + (rs.flagged ? 'verdict-stego' : 'verdict-clean');
+
+      document.getElementById('rs-score').textContent = rs.rs_score.toFixed(5);
+      document.getElementById('rs-rate').textContent = (rs.estimated_rate * 100).toFixed(2) + '%';
+      document.getElementById('rs-detail').textContent = rs.detail;
+
+      const mlV = document.getElementById('ml-verdict');
+      mlV.textContent = { stego: '⚠ STEGO', clean: '✓ CLEAN', uncertain: '⚡ UNCERTAIN' }[ml.verdict] || ml.verdict.toUpperCase();
+      mlV.className = 'stat-value verdict-' + ml.verdict;
+
+      document.getElementById('ml-conf').textContent = (ml.confidence * 100).toFixed(1) + '%';
+      document.getElementById('ml-detail').textContent = ml.detail;
+
+      document.getElementById('ana-results').style.display = 'block';
+    } else {
+      alert('Error: ' + r.error);
+    }
+  }
+
+  // ── Entropy Map ────────────────────────────────────────
+  async function doEntropy() {
+    const image = imgData['ent-img'];
+    if (!image) return alert('Please select an image.');
+
+    showProgress('ent-progress', true);
+    document.getElementById('ent-result-img').style.display = 'none';
+
+    const r = await apiFetch('/api/entropy', { image });
+    showProgress('ent-progress', false);
+
+    if (r.success) {
+      const img = document.getElementById('ent-result-img');
+      img.src = r.plot;
+      img.style.display = 'block';
+    } else {
+      alert('Error: ' + r.error);
+    }
+  }
+</script>
+</body>
+</html>
